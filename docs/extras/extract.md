@@ -46,7 +46,7 @@ for m in mentions:
 1. At `build` time every name in every cluster is ICU-normalized (NFKC casefold + Latin transliteration via rigour) and tokenized. Names with fewer than 2 tokens or with a total normalized length under 8 characters are dropped (filters out "EU", "ag", and similar noise). Clusters carrying the `Address` schema (places, see [GeoNames](../load-data/geonames.md)) are exempt from the token floor: a single token of at least 4 characters is a pattern, so "Berlin" and "Iran" are extractable.
 2. Each surviving pattern is wrapped with leading and trailing spaces (`" european parliament "`) so the automaton itself enforces token-boundary alignment. Tokens inside a pattern are separated by two spaces.
 3. At extraction time the input text is tokenized with the same ICU normalization, joined back together with two spaces between tokens, and run through the automaton in a single O(n) pass. The double space is what lets adjacent names both match ("Berlin, Hamburg, Kiel"): leftmost-longest matches never overlap, so one match's trailing space and the next match's leading space must be two different characters.
-4. Match positions in the normalized text are mapped back to original-text byte offsets via a precomputed `char_to_token` array, so `Mention.start` and `Mention.end` index into the *original* text.
+4. Match positions in the normalized text are mapped back to the matched tokens and their original-text offsets, so `Mention.start` and `Mention.end` index into the *original* text. Tokenizing and matching are provided by [shingles](https://github.com/dataresearchcenter/shingles) (`FOLD_V1` profile, `PhraseMatcher`).
 
 ## Persistence
 

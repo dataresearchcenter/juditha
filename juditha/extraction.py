@@ -1,10 +1,10 @@
 """Aho-Corasick based entity extraction.
 
-Builds an automaton from all normalized name forms in the aggregator,
-then matches against normalized text in a single O(n) pass.
-
-Patterns are indexed with leading/trailing whitespace so the automaton
-itself enforces token-boundary alignment — no post-filtering needed.
+Builds a `shingles.PhraseMatcher` from all normalized name forms in the
+aggregator, then matches against the tokenized text in a single O(n) pass.
+Names and text are tokenized with the same `shingles.FOLD_V1` profile.
+`automaton.txt` stores its output, so a change to `FOLD_V1` requires
+rebuilding the automaton (`juditha build`).
 """
 
 from __future__ import annotations
@@ -12,13 +12,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable
 
-import ahocorasick_rs
 from anystore.io import smart_stream, smart_write
 from anystore.logging import get_logger
 from anystore.util import Took
+from shingles.match import PhraseMatcher
+from shingles.tokenize import FOLD_V1, tokenize, tokenize_forms
 
 from juditha.model import Doc, Mention, get_common_schema
-from juditha.normalizer import tokenize
 from juditha.settings import settings
 
 log = get_logger(__name__)
@@ -43,47 +43,21 @@ ADDRESS_SCHEMA = "Address"
 def _normalize_for_extraction(name: str) -> str:
     """Normalize a name for extraction matching.
 
-    Uses ICU normalization (NFKC_CF + Latin-ASCII folding) on each token,
-    matching the text-side tokenizer normalization exactly.
+    Token forms of `FOLD_V1` joined by single spaces, the pattern format of
+    `shingles.PhraseMatcher`.
     """
-    tokens = tokenize(name)
-    return " ".join(t.form for t in tokens)
+    return " ".join(tokenize_forms(name, FOLD_V1))
 
-
-# Token separator in the matched text and inside the automaton patterns.
-# Two spaces, not one: a pattern is wrapped as " berlin ", so its trailing
-# space is the first of the pair and the next pattern's leading space the
-# second. With a single space the first match would consume the only
-# boundary and the adjacent name ("Berlin Hamburg", "Berlin, Hamburg,
-# Kiel") could never start, since leftmost-longest matches don't overlap.
-TOKEN_SEP = "  "
 
 # Per-pattern build state: (schemata, topics) unioned over its docs.
 _Meta = tuple[frozenset[str], frozenset[str]]
-
-
-def _build_automaton(patterns: list[str]) -> ahocorasick_rs.AhoCorasick:
-    """Build Aho-Corasick automaton with whitespace-wrapped patterns.
-
-    Each pattern is wrapped with leading/trailing space so that the
-    automaton only matches at token boundaries in whitespace-padded text;
-    its inner single spaces become `TOKEN_SEP` to line up with the text.
-    """
-    # generator: no second in-memory copy of all patterns
-    wrapped = (f" {p.replace(' ', TOKEN_SEP)} " for p in patterns)
-    # store_patterns=False: `extract` only needs match indexes
-    return ahocorasick_rs.AhoCorasick(
-        wrapped,
-        matchkind=ahocorasick_rs.MATCHKIND_LEFTMOST_LONGEST,
-        store_patterns=False,
-    )
 
 
 class AhoExtractor:
     """Aho-Corasick entity extractor."""
 
     def __init__(self) -> None:
-        self._ac: ahocorasick_rs.AhoCorasick | None = None
+        self._ac: PhraseMatcher | None = None
         self._patterns: list[str] = []
         # pattern index -> best schema
         self._pattern_schema: list[str] = []
@@ -155,7 +129,7 @@ class AhoExtractor:
             self._pattern_topics = pattern_topics
 
             log.info("Building Aho-Corasick automaton ...", patterns=len(patterns))
-            self._ac = _build_automaton(patterns)
+            self._ac = PhraseMatcher(patterns)
         log.info("Aho-Corasick automaton built.", took=t.took.seconds)
 
     def save(self, path: Path) -> None:
@@ -193,8 +167,7 @@ class AhoExtractor:
             self._patterns = patterns
             self._pattern_schema = schemas
             self._pattern_topics = topics
-            # Wrap patterns with whitespace for token-boundary matching
-            self._ac = _build_automaton(patterns)
+            self._ac = PhraseMatcher(patterns)
         log.info(
             "Aho-Corasick automaton loaded.",
             patterns=len(self._patterns),
@@ -207,52 +180,12 @@ class AhoExtractor:
         if self._ac is None:
             return []
 
-        # Tokenize text, preserving original offsets
-        tokens = tokenize(text)
-        if not tokens:
-            return []
-
-        # Build normalized text from tokens (TOKEN_SEP-joined forms)
-        # Pad with leading/trailing space so automaton patterns
-        # (which are wrapped as " pattern ") match at text boundaries
-        norm_text = " " + TOKEN_SEP.join(t.form for t in tokens) + " "
-
-        # Build char-to-token mapping for the padded text
-        # Position 0 is the leading space
-        char_to_token: list[int] = [-1]  # leading space
-        for i, tok in enumerate(tokens):
-            if i > 0:
-                char_to_token.extend([-1] * len(TOKEN_SEP))  # inter-token gap
-            for _ in tok.form:
-                char_to_token.append(i)
-        char_to_token.append(-1)  # trailing space
-
-        # Run Aho-Corasick on padded text
-        matches = self._ac.find_matches_as_indexes(norm_text)
-
-        # Convert matches to Mentions
-        # Automaton patterns are " pattern ", so match_start points to the
-        # leading space and match_end points past the trailing space.
-        # The actual content starts at match_start+1, ends at match_end-1.
+        tokens = tokenize(text, FOLD_V1)
         seen: set[tuple[int, int]] = set()
         mentions: list[Mention] = []
-        for pattern_idx, match_start, match_end in matches:
-            # Strip the wrapping spaces from match positions
-            content_start = match_start + 1
-            content_end = match_end - 1
-
-            # Map padded positions to token indices
-            start_tok = char_to_token[content_start]
-            end_tok = char_to_token[content_end - 1]
-            if start_tok < 0 or end_tok < 0:
-                continue
-
-            # Original text offsets from tokens
-            orig_start = tokens[start_tok].start
-            orig_end = tokens[end_tok].end
-
+        for match in self._ac.find(tokens):
             # Dedup: skip if we already have a mention at this span
-            span_key = (orig_start, orig_end)
+            span_key = (match.start, match.end)
             if span_key in seen:
                 continue
             seen.add(span_key)
@@ -264,16 +197,16 @@ class AhoExtractor:
             # matched ["men", "so"] over `'men". So'` returns the noisy
             # `'men". So'`). Joining `t.original` reflects what was
             # actually matched. `start` / `end` still cover the
-            # inclusive byte span for callers that need the raw slice.
-            surface = " ".join(t.original for t in tokens[start_tok : end_tok + 1])
+            # raw span for callers that need the original slice.
+            surface = " ".join(t.original for t in tokens[match.first : match.last + 1])
 
             mentions.append(
                 Mention(
                     text=surface,
-                    start=orig_start,
-                    end=orig_end,
-                    schema=self._pattern_schema[pattern_idx],
-                    topics=set(self._pattern_topics[pattern_idx]),
+                    start=match.start,
+                    end=match.end,
+                    schema=self._pattern_schema[match.pattern],
+                    topics=set(self._pattern_topics[match.pattern]),
                 )
             )
 

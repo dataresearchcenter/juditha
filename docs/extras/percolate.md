@@ -49,7 +49,7 @@ mentions = store.percolate("Jane M. Doe was here.", slop=1)
 
 ## How it works
 
-1. **Tokenize the input text** with `juditha.normalizer.tokenize`. Each `NormalizedToken` carries its ICU-normalized form *and* its original-text `start` / `end` offsets.
+1. **Tokenize the input text** with `shingles.tokenize` (`FOLD_V1` profile). Each token carries its ICU-normalized form *and* its original-text `start` / `end` offsets.
 2. **Block against the names index**. The tantivy schema has a `tokens` field (multi-value, raw): every normalized token of every `name` and `alias` with `len >= MIN_TOKEN_CHARS` (hardcoded at 2 in `juditha.percolator`, applied symmetrically at index and query time so initials / lone digits / punctuation fragments are filtered out without breaking real two-letter name parts like `"al"` in `"Al Qamar"`). A `boolean_query` of per-token `Should` clauses with `minimum_number_should_match = `[`percolate_min_should_match`](../reference/settings.md#juditha_percolate_min_should_match) (tantivy 0.26+, default `2`) returns only `Doc`s that share at least 2 input tokens, BM25-ranked so docs sharing more (and rarer) tokens come first.
 3. **Build an in-memory tantivy index of the input text**. One document, indexed with the positional `default` tokenizer so phrase queries work. Pinned to a single writer thread so the heap stays at tantivy's minimum (15 MB) instead of multiplying by CPU count.
 4. **Phrase-query each candidate name against the in-memory text index**. `phrase_query(..., slop=slop)` decides whether the name actually appears in the text as a contiguous (or up-to-`slop`-gapped) sequence.
