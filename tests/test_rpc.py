@@ -1,10 +1,15 @@
+import shutil
+from pathlib import Path
+
+import grpc
 import pytest
+from anystore.io import smart_write
 
 from juditha import io
 from juditha.rpc.client import ApiStore
-from juditha.rpc.server import make_server
+from juditha.rpc.server import load_automaton, make_automaton_server, make_server
 from juditha.settings import settings
-from juditha.store import Store, get_build_store, get_store
+from juditha.store import AHO, Store, get_build_store, get_store
 
 TEXT = "The European Parliament met the European Commission today."
 
@@ -147,3 +152,51 @@ def test_rpc_search_many_filters(served):
     assert all(remote.search_many(names, schemata=("PublicBody",)))
     assert remote.search_many(names, schemata=("Person",)) == [None, None]
     assert all(remote.search_many(["European Parlment"], threshold=0.5))
+
+
+def test_rpc_serve_automaton(served, tmp_path):
+    local, _ = served
+    # the automaton file alone, without index or aggregator, under any name
+    automaton = tmp_path / "patterns.txt"
+    shutil.copy(Path(local.uri) / AHO, automaton)
+    server, port = make_automaton_server(load_automaton(automaton), "localhost", 0, 2)
+    server.start()
+    remote = ApiStore(f"grpc://localhost:{port}")
+    try:
+        mentions = remote.extract(TEXT)
+        assert "European Parliament" in [m.text for m in mentions]
+        assert mentions == local.extract(TEXT)
+        assert remote.extract("Nothing to see here.") == []
+        for call in (
+            lambda: remote.search("European Parliament"),
+            lambda: remote.search_many(["European Parliament"]),
+            lambda: remote.percolate(TEXT),
+        ):
+            with pytest.raises(grpc.RpcError) as exc:
+                call()
+            assert exc.value.code() == grpc.StatusCode.UNIMPLEMENTED
+            assert "only serves `Extract`" in exc.value.details()
+    finally:
+        remote.close()
+        server.stop(0).wait()
+
+
+def test_rpc_load_automaton(served, monkeypatch):
+    local, _ = served
+    # default: automaton.txt of the store at JUDITHA_URI
+    monkeypatch.setattr(settings, "uri", local.uri)
+    assert load_automaton().extract(TEXT) == local.extract(TEXT)
+    # any anystore uri, not only local paths
+    uri = "memory://juditha-test/automaton.txt"
+    smart_write(uri, (Path(local.uri) / AHO).read_bytes())
+    assert load_automaton(uri).extract(TEXT) == local.extract(TEXT)
+
+
+def test_rpc_load_automaton_missing(tmp_path, monkeypatch):
+    with pytest.raises(FileNotFoundError):
+        load_automaton(tmp_path / "missing.txt")
+    with pytest.raises(FileNotFoundError):
+        load_automaton("memory://juditha-test/missing.txt")
+    monkeypatch.setattr(settings, "uri", str(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        load_automaton()

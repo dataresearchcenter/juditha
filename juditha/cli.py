@@ -7,7 +7,7 @@ from anystore.logging import configure_logging
 from rich import print
 
 from juditha import __version__, geonames, io
-from juditha.rpc.server import serve
+from juditha.rpc.server import serve, serve_automaton
 from juditha.settings import settings
 from juditha.store import get_build_store, get_store, lookup
 
@@ -190,3 +190,24 @@ def cli_serve(
     """Serve the store over gRPC (read-only, no authentication)."""
     with ErrorHandler():
         serve(host=host, port=port, workers=workers)
+
+
+@cli.command("serve-automaton")
+def cli_serve_automaton(
+    uri: Annotated[
+        Optional[str],
+        typer.Option(
+            "-i",
+            help="Automaton file uri, local or remote "
+            "[default: <JUDITHA_URI>/automaton.txt]",
+        ),
+    ] = None,
+    host: Annotated[str, typer.Option(..., help="Bind host")] = settings.rpc_host,
+    port: Annotated[int, typer.Option(..., help="Bind port")] = settings.rpc_port,
+    workers: Annotated[
+        int, typer.Option(..., help="Server thread pool size")
+    ] = settings.rpc_workers,
+) -> None:
+    """Serve only `extract` from the automaton over gRPC (no index, no auth)."""
+    with ErrorHandler():
+        serve_automaton(uri, host=host, port=port, workers=workers)

@@ -181,3 +181,20 @@ juditha serve [OPTIONS]
 | `--workers` | `10` | Server thread pool size. `JUDITHA_RPC_WORKERS`. |
 
 Serves the store at `JUDITHA_URI`. Runs until terminated.
+
+## serve-automaton
+
+Serve only `extract` over gRPC, from an Aho-Corasick automaton file alone: no tantivy index is opened. `search`, `search_many` and `percolate` answer `UNIMPLEMENTED`. No authentication, no TLS. See [Usage / gRPC api](usage/api.md#serving-only-the-automaton).
+
+```text
+juditha serve-automaton [OPTIONS]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `-i` | `<JUDITHA_URI>/automaton.txt` | Automaton file uri, read via anystore: a local path or a remote uri (`s3://`, `https://`, …). |
+| `--host` | `localhost` | Bind host. `JUDITHA_RPC_HOST`. |
+| `--port` | `50051` | Bind port. `JUDITHA_RPC_PORT`. |
+| `--workers` | `10` | Server thread pool size. `JUDITHA_RPC_WORKERS`. |
+
+Fails at startup if the automaton file is missing. Runs until terminated.
