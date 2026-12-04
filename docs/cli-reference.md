@@ -192,7 +192,7 @@ juditha serve-automaton [OPTIONS]
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `-i` | `<JUDITHA_URI>/automaton.txt` | Automaton file uri, read via anystore: a local path or a remote uri (`s3://`, `https://`, …). |
+| `-i` | `<JUDITHA_URI>/automaton.txt` | Automaton file uri, read via anystore: a local path or a remote uri (`s3://`, `https://`, `putfs://`; needs the `remote` extra, `pip install "juditha[remote]"`). |
 | `--host` | `localhost` | Bind host. `JUDITHA_RPC_HOST`. |
 | `--port` | `50051` | Bind port. `JUDITHA_RPC_PORT`. |
 | `--workers` | `10` | Server thread pool size. `JUDITHA_RPC_WORKERS`. |

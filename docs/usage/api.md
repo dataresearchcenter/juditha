@@ -37,7 +37,7 @@ juditha serve-automaton --host 0.0.0.0 -i /var/lib/juditha/automaton.txt
 JUDITHA_URI=/var/lib/juditha juditha serve-automaton --host 0.0.0.0
 ```
 
-Remote uris need the matching fsspec backend, which juditha does not install: `pip install "anystore[s3]"` for `s3://`, `"anystore[http]"` for `http(s)://`.
+Remote uris need the `remote` extra (`pip install "juditha[remote]"`), which installs the `s3://`, `http(s)://` and `putfs://` backends via anystore.
 
 Clients use it the same way (`JUDITHA_URI=grpc://host:port`). `Search`, `SearchMany` and `Percolate` return `UNIMPLEMENTED`, so `lookup` against this server raises a `grpc.RpcError`. With Docker, override the entrypoint: `docker run --entrypoint juditha ... serve-automaton`.
 

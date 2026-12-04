@@ -176,6 +176,7 @@ Runtime:
 - `datapatch` (≥ 1.2.4): YAML lookups for load-time data patches (`JUDITHA_PATCHES`).
 - `grpcio` (≥ 1.83) / `protobuf`: the gRPC api. Main dependencies, not an extra, so `juditha serve` and `ApiStore` work out of the box.
 - `wordfreq` (≥ 3.1.1): optional extra `geonames`, only for `load-geonames`' dictionary-word filter (57 MB wheel, imported lazily).
+- `anystore[http,s3,putfs]`: optional extra `remote`, the fsspec backends for remote uris in `serve-automaton -i` (`AhoExtractor.load` reads through anystore).
 
 Dev:
 - `pytest`, `pytest-coverage`, `pytest-env`
