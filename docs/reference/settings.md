@@ -146,7 +146,7 @@ These only matter if you serve the store over gRPC, see [Usage / gRPC api](../us
 | Field | `rpc_host` |
 | Type | `str` |
 | Default | `localhost` |
-| Read at | `juditha serve` startup |
+| Read at | `juditha serve` / `serve-automaton` startup |
 | Rebuild needed | no |
 
 Bind address for `juditha serve`. The default is deliberately the loopback interface: the api has no authentication, so exposing it further has to be an explicit act. The Docker image sets `0.0.0.0` because the container boundary decides what can reach it.
@@ -158,7 +158,7 @@ Bind address for `juditha serve`. The default is deliberately the loopback inter
 | Field | `rpc_port` |
 | Type | `int` |
 | Default | `50051` |
-| Read at | `juditha serve` startup |
+| Read at | `juditha serve` / `serve-automaton` startup |
 | Rebuild needed | no |
 
 Bind port for `juditha serve`. `50051` is the gRPC convention. Port `0` binds an ephemeral port, which the startup log line reports.
@@ -170,7 +170,7 @@ Bind port for `juditha serve`. `50051` is the gRPC convention. Port `0` binds an
 | Field | `rpc_workers` |
 | Type | `int` |
 | Default | `10` |
-| Read at | `juditha serve` startup |
+| Read at | `juditha serve` / `serve-automaton` startup |
 | Rebuild needed | no |
 
 Size of the server's thread pool, which caps concurrent in-flight requests. tantivy searchers and the finalized Aho-Corasick automaton are read-only, so requests need no locking and this can be raised freely. Note that `percolate` is the expensive call: its per-request cost scales with the number of candidates surviving blocking, so on a large corpus the thread pool is what bounds memory.

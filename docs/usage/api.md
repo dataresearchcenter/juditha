@@ -25,6 +25,22 @@ juditha serve --host 0.0.0.0 --port 50051
 
 The server opens the tantivy index and the Aho-Corasick automaton, but *not* the LevelDB aggregator, so other processes on the same host can keep reading the same store directory at the same time. See [Settings](../reference/settings.md#rpc) for the full list.
 
+### Serving only the automaton
+
+If clients only call `extract` (e.g. ftm-analyze with `extract_known_names` but without `resolve_mentions`), `juditha serve-automaton` serves just that, from an automaton file alone. It does not open the tantivy index. `-i` takes the file's uri, read via [anystore](https://github.com/dataresearchcenter/anystore), so it can be a local path or remote; without it the server reads `automaton.txt` of the store at `JUDITHA_URI`:
+
+```bash
+juditha serve-automaton --host 0.0.0.0 -i s3://bucket/juditha/automaton.txt
+juditha serve-automaton --host 0.0.0.0 -i /var/lib/juditha/automaton.txt
+
+# same as the second one
+JUDITHA_URI=/var/lib/juditha juditha serve-automaton --host 0.0.0.0
+```
+
+Remote uris need the `remote` extra (`pip install "juditha[remote]"`), which installs the `s3://`, `http(s)://` and `putfs://` backends via anystore.
+
+Clients use it the same way (`JUDITHA_URI=grpc://host:port`). `Search`, `SearchMany` and `Percolate` return `UNIMPLEMENTED`, so `lookup` against this server raises a `grpc.RpcError`. With Docker, override the entrypoint: `docker run --entrypoint juditha ... serve-automaton`.
+
 ## Querying
 
 Point `JUDITHA_URI` at the server instead of at a directory. Everything else stays the same:

@@ -14,6 +14,7 @@ from typing import Iterable
 
 from anystore.io import smart_stream, smart_write
 from anystore.logging import get_logger
+from anystore.types import Uri
 from anystore.util import Took
 from shingles.match import PhraseMatcher
 from shingles.tokenize import FOLD_V1, tokenize, tokenize_forms
@@ -147,23 +148,24 @@ class AhoExtractor:
         )
         smart_write(str(path), content, mode="w")
 
-    def load(self, path: Path) -> bool:
-        """Load patterns from text file and rebuild automaton."""
-        if not path.exists():
-            return False
-
+    def load(self, uri: Uri) -> bool:
+        """Load patterns from a text file (any anystore uri, local or remote)
+        and rebuild the automaton. False if there is no such file."""
         with Took() as t:
-            log.info("Loading Aho-Corasick patterns ...")
+            log.info("Loading Aho-Corasick patterns ...", uri=str(uri))
             patterns: list[str] = []
             schemas: list[str] = []
             topics: list[tuple[str, ...]] = []
-            for line in smart_stream(str(path), mode="r"):
-                line = line.strip()
-                if "\t" in line:
-                    pattern, schema, *pattern_topics = line.split("\t")
-                    patterns.append(pattern)
-                    schemas.append(schema)
-                    topics.append(tuple(pattern_topics))
+            try:
+                for line in smart_stream(uri, mode="r"):
+                    line = line.strip()
+                    if "\t" in line:
+                        pattern, schema, *pattern_topics = line.split("\t")
+                        patterns.append(pattern)
+                        schemas.append(schema)
+                        topics.append(tuple(pattern_topics))
+            except FileNotFoundError:  # anystore's DoesNotExist subclasses it
+                return False
             self._patterns = patterns
             self._pattern_schema = schemas
             self._pattern_topics = topics
