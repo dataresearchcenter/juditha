@@ -4,7 +4,7 @@ Mirrors the Elasticsearch percolate-query pattern. The names tantivy
 index carries a per-token inverted field (`tokens`) populated at index
 time by `Store.put`. At query time we:
 
-1. Tokenize the input text via `juditha.normalizer.tokenize` (which
+1. Tokenize the input text via `shingles.tokenize` with `FOLD_V1` (which
    also ICU-normalizes, so the blocking set already shares the same
    normalization as the indexed tokens — no extra normalization pass
    is needed here).
@@ -18,7 +18,7 @@ time by `Store.put`. At query time we:
    (using the positional `default` tokenizer so phrase_query works).
 4. For each candidate name (from `names | aliases`), phrase-query the
    in-memory text index. If it matches, recover original-text offsets
-   via a Python token-subsequence scan over the `NormalizedToken`
+   via a Python token-subsequence scan over the `shingles.Token`
    list — that gives us byte-exact `start` / `end` without parsing
    tantivy's snippet/highlight API.
 
@@ -33,9 +33,9 @@ from functools import cache
 from typing import Iterable
 
 import tantivy
+from shingles.tokenize import FOLD_V1, tokenize, tokenize_forms
 
 from juditha.model import Mention, get_common_schema
-from juditha.normalizer import tokenize, tokenize_forms
 from juditha.settings import settings
 
 # Percolator tuning lives on `Settings`: `percolate_block_limit` caps
@@ -60,8 +60,8 @@ def _make_text_schema() -> tantivy.Schema:
     """Schema for the per-call in-memory text index.
 
     Uses the `whitespace` tokenizer, NOT `default`: we pre-tokenize the
-    input with `juditha.normalizer.tokenize` (regex `[\\w'-]+`), which
-    preserves apostrophes and hyphens inside tokens (`"sa'adat"`,
+    input with `shingles.tokenize` (`FOLD_V1`), which preserves
+    apostrophes, hyphens and combining marks inside tokens (`"sa'adat"`,
     `"jean-pierre"`, `"al-sisi"`). Tantivy's `default` tokenizer would
     re-split those on punctuation, so a phrase_query like
     `["ahmad", "sa'adat"]` would never hit; `whitespace` keeps our
@@ -158,8 +158,8 @@ def percolate(
 
     Returns one `Mention` per unique (start, end) span in `text`.
     """
-    # 1. Tokenize the input text — NormalizedTokens carry original offsets.
-    text_tokens = tokenize(text)
+    # 1. Tokenize the input text — tokens carry original offsets.
+    text_tokens = tokenize(text, FOLD_V1)
     if not text_tokens:
         return []
     text_forms = [t.form for t in text_tokens]
@@ -220,7 +220,7 @@ def percolate(
         for name in doc_names:
             # tokenize_forms is cached — across percolate calls the same
             # candidate names get tokenized only once.
-            name_tokens = list(tokenize_forms(name))
+            name_tokens = list(tokenize_forms(name, FOLD_V1))
             if len(name_tokens) < MIN_TOKEN_COUNT:
                 continue
             # tantivy's phrase_query expects list[str | tuple[int, str]];
@@ -246,7 +246,7 @@ def percolate(
                 # periods, table-of-contents page numbers absorbed by
                 # slop), so the captured surface ends up with junk like
                 # `'men". So'` or `'Hizb "Hizb Allah'`. Using each
-                # NormalizedToken's `original` reflects what was
+                # the token's `original` reflects what was
                 # actually matched in the tokenized stream. `start` /
                 # `end` still cover the inclusive byte span if the
                 # caller wants the raw slice via `text[m.start:m.end]`.

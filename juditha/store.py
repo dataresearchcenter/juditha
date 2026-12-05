@@ -48,11 +48,12 @@ from anystore.types import Uri
 from anystore.util import join_uri, path_from_uri, rm_rf
 from rapidfuzz import process
 from rigour.names import Name, NameTypeTag, SymbolCategory, analyze_names
+from shingles.tokenize import FOLD_V1, tokenize_forms
 
 from juditha.aggregator import Aggregator
 from juditha.extraction import AhoExtractor
 from juditha.model import Doc, Mention, Result
-from juditha.normalizer import name_key, tokenize_forms
+from juditha.normalizer import name_key
 from juditha.percolator import MIN_TOKEN_CHARS, percolate
 from juditha.settings import settings
 
@@ -456,7 +457,7 @@ class BuildStore(Store):
             qids.update(q_n)
             symbols.update(s_n)
             phonetic.update(_phonetic_codes(n))
-            for t in tokenize_forms(n):
+            for t in tokenize_forms(n, FOLD_V1):
                 if len(t) >= MIN_TOKEN_CHARS:
                     tokens.add(t)
             if nk := name_key(n):

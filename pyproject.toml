@@ -3,7 +3,7 @@ name = "juditha"
 version = "4.8.1"
 description = "A super-fast canonical name lookup service"
 authors = [{ name = "Simon Wörpel", email = "simon.woerpel@pm.me" }]
-license = "AGPLv3+"
+license = "AGPL-3.0-or-later"
 readme = "README.md"
 classifiers = [
     "Intended Audience :: Developers",
@@ -22,7 +22,7 @@ dependencies = [
     "rigour (>=2.6.3,<3.0.0)",
     "rapidfuzz (>=3.14.6,<4.0.0)",
     "jellyfish (>=1.3.0,<2.0.0)",
-    "ahocorasick-rs (>=1.0.4,<2.0.0)",
+    "shingles (>=0.0.1,<0.0.2)",
     "tantivy (>=0.27.0,<0.28.0)",
     "grpcio (>=1.86.0,<2.0.0)",
     "protobuf (>=7.36.2,<8.0.0)",
