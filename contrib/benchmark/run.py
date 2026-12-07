@@ -175,10 +175,9 @@ def main() -> int:
     print()
     print("=== extract (Aho-Corasick) ===")
     # Warm-up: an empty-string extract triggers the lazy AhoExtractor
-    # property, which reads the saved patterns from disk and builds the
-    # automaton in memory. We measure that separately so the real
-    # extraction time reflects only the per-call scan, not the one-shot
-    # load cost.
+    # property, which memory-maps the saved automaton. We measure that
+    # separately so the real extraction time reflects only the per-call
+    # scan, not the one-shot load cost.
     t = time.perf_counter()
     store.extract("")
     warmup_t = time.perf_counter() - t
