@@ -41,7 +41,7 @@ Inside the directory you will find:
 
 - `names.db/` – LevelDB aggregator (one cluster per canonical name).
 - `tantivy.db/` – the tantivy index (mmap-friendly; OS page cache shared across workers on the same host).
-- `automaton.txt` – the Aho-Corasick patterns sidecar used by `juditha extract`.
+- `automaton/` – the extraction automaton (numpy arrays) used by `juditha extract`.
 
 You can wipe everything with `rm -rf "$JUDITHA_URI"` and start over.
 

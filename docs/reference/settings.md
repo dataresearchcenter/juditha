@@ -14,7 +14,7 @@ Settings management is handled via [pydantic-settings](https://pydantic.dev/docs
 | Read at | every `get_store()` / `get_build_store()` call without a `uri` |
 | Rebuild needed | n/a (it selects which store to open) |
 
-Path to the store directory. Holds the LevelDB aggregator (`names.db/`), the tantivy index (`tantivy.db/`), and the Aho-Corasick patterns file (`automaton.txt`). Supports any anystore-resolvable path: local filesystem, S3, ...
+Path to the store directory. Holds the LevelDB aggregator (`names.db/`), the tantivy index (`tantivy.db/`), and the extraction automaton (`automaton/`). Supports any anystore-resolvable path: local filesystem, S3, ...
 
 ### `JUDITHA_FUZZY_THRESHOLD`
 
@@ -174,6 +174,8 @@ Bind port for `juditha serve`. `50051` is the gRPC convention. Port `0` binds an
 | Rebuild needed | no |
 
 Size of the server's thread pool, which caps concurrent in-flight requests. tantivy searchers and the finalized Aho-Corasick automaton are read-only, so requests need no locking and this can be raised freely. Note that `percolate` is the expensive call: its per-request cost scales with the number of candidates surviving blocking, so on a large corpus the thread pool is what bounds memory.
+
+`extract` holds the GIL for most of a call, so beyond a few threads requests only queue: scale with processes instead. The Docker image sets `2` and runs `JUDITHA_RPC_PROCESSES` server processes on the same port, see [Docker](../usage/api.md#docker).
 
 ### `JUDITHA_RPC_MAX_MESSAGE_LENGTH`
 

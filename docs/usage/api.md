@@ -27,11 +27,11 @@ The server opens the tantivy index and the Aho-Corasick automaton, but *not* the
 
 ### Serving only the automaton
 
-If clients only call `extract` (e.g. ftm-analyze with `extract_known_names` but without `resolve_mentions`), `juditha serve-automaton` serves just that, from an automaton file alone. It does not open the tantivy index. `-i` takes the file's uri, read via [anystore](https://github.com/dataresearchcenter/anystore), so it can be a local path or remote; without it the server reads `automaton.txt` of the store at `JUDITHA_URI`:
+If clients only call `extract` (e.g. ftm-analyze with `extract_known_names` but without `resolve_mentions`), `juditha serve-automaton` serves just that, from an automaton alone. It does not open the tantivy index. `-i` takes the uri of the automaton directory, read via [anystore](https://github.com/dataresearchcenter/anystore), so it can be a local path (memory-mapped) or remote (read into memory); without it the server reads `automaton` of the store at `JUDITHA_URI`:
 
 ```bash
-juditha serve-automaton --host 0.0.0.0 -i s3://bucket/juditha/automaton.txt
-juditha serve-automaton --host 0.0.0.0 -i /var/lib/juditha/automaton.txt
+juditha serve-automaton --host 0.0.0.0 -i s3://bucket/juditha/automaton
+juditha serve-automaton --host 0.0.0.0 -i /var/lib/juditha/automaton
 
 # same as the second one
 JUDITHA_URI=/var/lib/juditha juditha serve-automaton --host 0.0.0.0
@@ -39,7 +39,7 @@ JUDITHA_URI=/var/lib/juditha juditha serve-automaton --host 0.0.0.0
 
 Remote uris need the `remote` extra (`pip install "juditha[remote]"`), which installs the `s3://`, `http(s)://` and `putfs://` backends via anystore.
 
-Clients use it the same way (`JUDITHA_URI=grpc://host:port`). `Search`, `SearchMany` and `Percolate` return `UNIMPLEMENTED`, so `lookup` against this server raises a `grpc.RpcError`. With Docker, override the entrypoint: `docker run --entrypoint juditha ... serve-automaton`.
+Clients use it the same way (`JUDITHA_URI=grpc://host:port`). `Search`, `SearchMany` and `Percolate` return `UNIMPLEMENTED`, so `lookup` against this server raises a `grpc.RpcError`. With Docker, pass it as the command: `docker run ... ghcr.io/dataresearchcenter/juditha serve-automaton -i <uri>`.
 
 ## Querying
 
@@ -80,7 +80,7 @@ The published image runs the server as its entrypoint. Mount a built store at `/
 docker run -p 50051:50051 -v /var/lib/juditha:/data ghcr.io/dataresearchcenter/juditha
 ```
 
-The image sets `JUDITHA_RPC_HOST=0.0.0.0` and `JUDITHA_URI=/data/juditha.db`.
+The image sets `JUDITHA_RPC_HOST=0.0.0.0` and `JUDITHA_URI=/data/juditha.db`. Its command defaults to `serve`; pass `serve-automaton -i <uri>` to serve only `extract`.
 
 ## The wire contract
 

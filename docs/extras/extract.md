@@ -44,15 +44,15 @@ for m in mentions:
 ## How it works
 
 1. At `build` time every name in every cluster is ICU-normalized (NFKC casefold + Latin transliteration via rigour) and tokenized. Names with fewer than 2 tokens or with a total normalized length under 8 characters are dropped (filters out "EU", "ag", and similar noise). Clusters carrying the `Address` schema (places, see [GeoNames](../load-data/geonames.md)) are exempt from the token floor: a single token of at least 4 characters is a pattern, so "Berlin" and "Iran" are extractable.
-2. Each surviving pattern is wrapped with leading and trailing spaces (`" european parliament "`) so the automaton itself enforces token-boundary alignment. Tokens inside a pattern are separated by two spaces.
-3. At extraction time the input text is tokenized with the same ICU normalization, joined back together with two spaces between tokens, and run through the automaton in a single O(n) pass. The double space is what lets adjacent names both match ("Berlin, Hamburg, Kiel"): leftmost-longest matches never overlap, so one match's trailing space and the next match's leading space must be two different characters.
-4. Match positions in the normalized text are mapped back to the matched tokens and their original-text offsets, so `Mention.start` and `Mention.end` index into the *original* text. Tokenizing and matching are provided by [shingles](https://github.com/dataresearchcenter/shingles) (`FOLD_V1` profile, `PhraseMatcher`).
+2. The surviving patterns form a token trie: one edge per normalized token, so a match always starts and ends on whole tokens ("Berlin" never matches inside "Berliner").
+3. At extraction time the input text is tokenized with the same normalization and the trie is walked from every token at once. Per start token the longest pattern wins, then the next match starts after it (leftmost-longest, non-overlapping), so adjacent names both match ("Berlin, Hamburg, Kiel").
+4. Matches are token ranges, mapped to the tokens' original-text offsets, so `Mention.start` and `Mention.end` index into the *original* text. Tokenizing and matching are provided by [shingles](https://github.com/dataresearchcenter/shingles) (`FOLD_V1` profile, `PhraseMatcher`).
 
 ## Persistence
 
-The automaton is persisted alongside the tantivy index as `automaton.txt` (tab-delimited `pattern<TAB>schema` per line). The first `extract` call after a process start loads it from disk; subsequent calls reuse the in-memory automaton.
+The automaton is persisted alongside the tantivy index as the directory `automaton/` (numpy `.npy` arrays of the token trie plus the schema and topics per pattern). The first `extract` call after a process start memory-maps it; processes on the same host share it through the OS page cache.
 
-`juditha build` regenerates this file in the same pass that rebuilds the tantivy index. `juditha build-automaton` regenerates only this file and leaves the index as it is.
+`juditha build` regenerates it in the same pass that rebuilds the tantivy index. `juditha build-automaton` regenerates only the automaton and leaves the index as it is. `juditha build-automaton -i patterns.txt` builds it from your own name list instead (`name[<TAB>schema[<TAB>topic...]]` per line, see [CLI reference](../cli-reference.md#build-automaton)).
 
 ## Limits
 

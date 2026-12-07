@@ -50,7 +50,7 @@ Timings are wall-clock. Build cost (one-time per corpus) is split from warmup co
 | Aho-Corasick finalize + save | <1 s | 6 s | 37 s |
 | **Build total** | **4.8 s** | **125 s** | **459 s** |
 
-`build()` makes a single pass over the aggregator: every doc is written to the tantivy index and handed to the extractor (`AhoExtractor.add_doc`) in the same loop, so pattern collection is part of the indexing row. The last row is resolving each pattern's schema and topics, building the automaton and writing `automaton.txt`.
+`build()` makes a single pass over the aggregator: every doc is written to the tantivy index and handed to the extractor (`AhoExtractor.add_doc`) in the same loop, so pattern collection is part of the indexing row. The last row is resolving each pattern's schema and topics, building the automaton and saving it.
 
 ### Per-process warmup cost (every process that opens the store)
 

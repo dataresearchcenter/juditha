@@ -172,11 +172,20 @@ def cli_build():
 
 
 @cli.command("build-automaton")
-def cli_build_automaton() -> None:
-    """Build only the extraction automaton from loaded data (keeps the index)."""
+def cli_build_automaton(
+    patterns: Annotated[
+        Optional[str],
+        typer.Option(
+            "-i",
+            help="Patterns file uri (name[<tab>schema[<tab>topic...]] per line) "
+            "[default: the loaded data]",
+        ),
+    ] = None,
+) -> None:
+    """Build only the extraction automaton (keeps the index)."""
     with ErrorHandler():
         store = get_build_store()
-        store.build_automaton()
+        store.build_automaton(patterns)
 
 
 @cli.command("serve")
@@ -198,8 +207,8 @@ def cli_serve_automaton(
         Optional[str],
         typer.Option(
             "-i",
-            help="Automaton file uri, local or remote "
-            "[default: <JUDITHA_URI>/automaton.txt]",
+            help="Automaton directory uri, local or remote "
+            "[default: <JUDITHA_URI>/automaton]",
         ),
     ] = None,
     host: Annotated[str, typer.Option(..., help="Bind host")] = settings.rpc_host,

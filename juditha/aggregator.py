@@ -218,14 +218,17 @@ class Aggregator:
     @property
     def count(self) -> int:
         """Count distinct name_keys (aggregated docs)."""
-        seen = set()
+        # keys are sorted, so a name_key's entries are adjacent
+        count = 0
+        last = None
         prefix = f"{self.PREFIX}{self.D}".encode("utf-8")
         for key, _ in self.db.iterator(prefix=prefix):
             key_str = key.decode("utf-8")
             parts = key_str.split(self.D)
-            if len(parts) >= 2:
-                seen.add(parts[1])
-        return len(seen)
+            if len(parts) >= 2 and parts[1] != last:
+                count += 1
+                last = parts[1]
+        return count
 
     def __iter__(self) -> Docs:
         yield from self.iterate()

@@ -113,14 +113,14 @@ def make_server(
     """
     # Warm the Aho-Corasick automaton before accepting traffic: the lazy
     # `Store.extractor` property is not synchronized, so two concurrent first
-    # requests would each load the whole patterns file.
+    # requests would each load the whole automaton.
     store.extract("")
     return _make_server(JudithaServicer(store, workers), host, port, workers)
 
 
 def load_automaton(uri: Uri | None = None) -> AhoExtractor:
-    """Load an automaton file from `uri` (local or remote), without the
-    tantivy index. Defaults to `automaton.txt` of the store at `settings.uri`."""
+    """Load the automaton saved at `uri` (local or remote), without the
+    tantivy index. Defaults to `automaton` of the store at `settings.uri`."""
     uri = uri or join_uri(settings.uri, AHO)
     extractor = AhoExtractor()
     if not extractor.load(uri):
@@ -159,7 +159,7 @@ def serve_automaton(
     port: int | None = None,
     workers: int | None = None,
 ) -> None:
-    """Serve only `Extract` over gRPC from the automaton file at `uri` (see
+    """Serve only `Extract` over gRPC from the automaton at `uri` (see
     `load_automaton`) until the process is terminated."""
     host = host if host is not None else settings.rpc_host
     port = port if port is not None else settings.rpc_port
