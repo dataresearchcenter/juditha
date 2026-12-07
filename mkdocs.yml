@@ -20,6 +20,7 @@ nav:
       - CLI: cli-reference.md
       - Settings: reference/settings.md
       - Benchmark: benchmark.md
+  - Changelog: changelog.md
 theme:
   name: material
   logo: https://cdn.investigativedata.org/style/logos/darc/svg/DARC-Logo-RGB-Horizontal-Neg.svg
