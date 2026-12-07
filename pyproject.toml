@@ -16,13 +16,13 @@ classifiers = [
 ]
 requires-python = ">=3.11,<3.15"
 dependencies = [
-    "anystore (>=1.6.1,<2.0.0)",
+    "anystore (>=1.7.0,<2.0.0)",
     "followthemoney (>=4.11.3,<5.0.0)",
-    "ftmq[level] (>=5.4.0,<6.0.0)",
+    "ftmq[level] (>=5.5.0,<6.0.0)",
     "rigour (>=2.6.3,<3.0.0)",
     "rapidfuzz (>=3.14.7,<4.0.0)",
     "jellyfish (>=1.3.0,<2.0.0)",
-    "shingles @ git+https://github.com/dataresearchcenter/shingles@feat/automaton",
+    "shingles (>=0.1.0,<0.2.0)",
     "tantivy (>=0.27.0,<0.28.0)",
     "grpcio (>=1.86.0,<2.0.0)",
     "protobuf (>=7.36.2,<8.0.0)",
@@ -34,7 +34,7 @@ juditha = "juditha.cli:cli"
 
 [project.optional-dependencies]
 geonames = ["wordfreq (>=3.1.1,<4.0.0)"]
-remote = ["anystore[http,s3,putfs] (>=1.5.7,<2.0.0)"]
+remote = ["anystore[http,putfs,s3] (>=1.7.0,<2.0.0)"]
 
 [tool.poetry.group.dev.dependencies]
 black = "^26.5.1"
