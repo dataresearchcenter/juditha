@@ -23,6 +23,9 @@ test:
 build:
 	poetry run build
 
+bump:
+	poetry run cz bump
+
 clean:
 	rm -fr build/
 	rm -fr dist/
@@ -36,4 +39,4 @@ clean:
 
 documentation:
 	zensical build
-	putfs sync --delete ./site putfs://static.darc.zone/darc.li/docs/juditha
+	putfs sync --delete ./site putfs://static.darc.host/darc.li/docs/juditha
