@@ -13,8 +13,9 @@ RUN rm -rf /var/lib/apt/lists/* \
     && apt-get update \
     && apt-get install -y --no-install-recommends libleveldb1d \
     && apt-get install -y --no-install-recommends g++ libleveldb-dev \
+    && apt-get install -y --no-install-recommends git \
     && pip install ".[remote]" \
-    && apt-get purge -y --auto-remove g++ libleveldb-dev \
+    && apt-get purge -y --auto-remove g++ libleveldb-dev git \
     && rm -rf /var/lib/apt/lists/*
 
 USER 1000
