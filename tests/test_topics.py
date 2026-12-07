@@ -129,20 +129,20 @@ def test_topics_extract_alias(topics_store):
 
 
 def test_topics_automaton_roundtrip(tmp_path, topics_store):
-    # topics survive save / load of the patterns file
-    path = tmp_path / "automaton.txt"
+    # topics survive save / load of the automaton
+    path = tmp_path / "automaton"
     topics_store.extractor.save(path)
     ext = AhoExtractor()
     assert ext.load(path)
     assert by_text(ext.extract(TEXT)) == by_text(topics_store.extract(TEXT))
 
 
-def test_topics_automaton_legacy_file(tmp_path):
-    # a patterns file written before topics existed loads with empty topics
-    path = tmp_path / "automaton.txt"
+def test_topics_automaton_patterns_file(tmp_path):
+    # a patterns file without topic columns builds with empty topics
+    path = tmp_path / "patterns.txt"
     path.write_text("jane doe example\tPerson\n")
     ext = AhoExtractor()
-    assert ext.load(path)
+    ext.build_patterns(path)
     (m,) = ext.extract("Jane Doe Example")
     assert m.schema_ == "Person"
     assert m.topics == set()

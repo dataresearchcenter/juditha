@@ -156,9 +156,9 @@ def test_rpc_search_many_filters(served):
 
 def test_rpc_serve_automaton(served, tmp_path):
     local, _ = served
-    # the automaton file alone, without index or aggregator, under any name
-    automaton = tmp_path / "patterns.txt"
-    shutil.copy(Path(local.uri) / AHO, automaton)
+    # the automaton alone, without index or aggregator, under any name
+    automaton = tmp_path / "patterns"
+    shutil.copytree(Path(local.uri) / AHO, automaton)
     server, port = make_automaton_server(load_automaton(automaton), "localhost", 0, 2)
     server.start()
     remote = ApiStore(f"grpc://localhost:{port}")
@@ -183,12 +183,13 @@ def test_rpc_serve_automaton(served, tmp_path):
 
 def test_rpc_load_automaton(served, monkeypatch):
     local, _ = served
-    # default: automaton.txt of the store at JUDITHA_URI
+    # default: automaton of the store at JUDITHA_URI
     monkeypatch.setattr(settings, "uri", local.uri)
     assert load_automaton().extract(TEXT) == local.extract(TEXT)
     # any anystore uri, not only local paths
-    uri = "memory://juditha-test/automaton.txt"
-    smart_write(uri, (Path(local.uri) / AHO).read_bytes())
+    uri = "memory://juditha-test/automaton"
+    for path in (Path(local.uri) / AHO).iterdir():
+        smart_write(f"{uri}/{path.name}", path.read_bytes())
     assert load_automaton(uri).extract(TEXT) == local.extract(TEXT)
 
 

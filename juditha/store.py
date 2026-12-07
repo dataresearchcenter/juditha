@@ -60,7 +60,7 @@ from juditha.settings import settings
 NUM_CPU = multiprocessing.cpu_count()
 INDEX = "tantivy.db"
 NAMES = "names.db"
-AHO = "automaton.txt"
+AHO = "automaton"
 # URI scheme that routes `get_store` to the gRPC client instead of a local index
 GRPC_SCHEME = "grpc://"
 
@@ -534,18 +534,22 @@ class BuildStore(Store):
         # read registry — those stores are cheap to recreate lazily.
         _store_for_uri.cache_clear()
 
-    def build_automaton(self) -> None:
-        """Rebuild only the AhoExtractor from the aggregator, keep the index."""
+    def build_automaton(self, patterns: Uri | None = None) -> None:
+        """Rebuild only the AhoExtractor, keep the index: from the aggregator,
+        or from a patterns file (see `AhoExtractor.build_patterns`)."""
         self._extractor = AhoExtractor()
-        self._extractor.build(
-            logged_items(
-                self.aggregator,
-                "Building automaton",
-                item_name="Doc",
-                logger=log,
-                total=self.aggregator.count,
+        if patterns is not None:
+            self._extractor.build_patterns(patterns)
+        else:
+            self._extractor.build(
+                logged_items(
+                    self.aggregator,
+                    "Building automaton",
+                    item_name="Doc",
+                    logger=log,
+                    total=self.aggregator.count,
+                )
             )
-        )
         self._extractor.save(path_from_uri(self.uri) / AHO)
         # cached read Stores hold the old automaton
         _store_for_uri.cache_clear()

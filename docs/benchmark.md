@@ -1,6 +1,6 @@
 # Benchmark
 
-`contrib/benchmark/run.py` compares the two extraction paths, `Store.extract` (Aho-Corasick automaton) and `Store.percolate` (tantivy reverse-search), on a real input document against name corpora of three different sizes. This page captures what was measured, how each method scales, and where they disagree.
+`contrib/benchmark/run.py` compares the two extraction paths, `Store.extract` (token-trie automaton) and `Store.percolate` (tantivy reverse-search), on a real input document against name corpora of three different sizes. This page captures what was measured, how each method scales, and where they disagree.
 
 ## Running it
 
@@ -12,7 +12,7 @@
 JUDITHA_PERCOLATE_BLOCK_LIMIT=100000 .venv/bin/python contrib/benchmark/run.py
 ```
 
-Each names file maps to its own store directory at `contrib/benchmark/store-{stem}/`, so different corpora cohabit and switching between them costs nothing once each has been built. The script times the `from juditha import …` step separately so cold-start cost is explicit, then queries through a fresh read-only `Store` (as a worker process would). It warms the Aho-Corasick automaton with an empty `Store.extract("")` and runs one throw-away `percolate` so the reported per-call times are steady state, runs `percolate` once per slop value (0, 1, 2), and prints the symmetric difference of the unique-name sets so recall asymmetries are obvious.
+Each names file maps to its own store directory at `contrib/benchmark/store-{stem}/`, so different corpora cohabit and switching between them costs nothing once each has been built. The script times the `from juditha import …` step separately so cold-start cost is explicit, then queries through a fresh read-only `Store` (as a worker process would). It loads the automaton with an empty `Store.extract("")` and runs one throw-away `percolate` so the reported per-call times are steady state, runs `percolate` once per slop value (0, 1, 2), and prints the symmetric difference of the unique-name sets so recall asymmetries are obvious.
 
 Settings are read once at import, so `JUDITHA_*` environment variables have to be set before the script starts, not changed inside it.
 
@@ -23,7 +23,7 @@ Settings are read once at import, so `JUDITHA_*` environment variables have to b
 | Input text | `vsbericht_2024.txt`, the German federal *Verfassungsschutzbericht 2024* (annual report on constitutional protection), sourced from [verfassungsschutzberichte.de](https://verfassungsschutzberichte.de/) |
 | Input size | 760 370 chars / 90 275 whitespace tokens |
 | Hardware | 16 vCPU Xeon, 14 GB RAM, no GPU |
-| Versions | juditha 4.8.1, tantivy 0.27.0, rigour 2.6.2, ahocorasick-rs 1.0.3, Python 3.14 |
+| Versions | juditha 4.8.1, tantivy 0.27.0, rigour 2.6.2, ahocorasick-rs 1.0.3, Python 3.14. `extract` and its automaton re-measured with juditha 4.9.0 on the shingles token trie (`PhraseMatcher`, numpy 2.5.5, rigour 2.6.3) |
 
 Three corpora, in order of size, all pulled from the OpenSanctions public datasets (each ships a flat `names.txt` resource alongside the FTM entities):
 
@@ -50,17 +50,26 @@ Timings are wall-clock. Build cost (one-time per corpus) is split from warmup co
 | Aho-Corasick finalize + save | <1 s | 6 s | 37 s |
 | **Build total** | **4.8 s** | **125 s** | **459 s** |
 
-`build()` makes a single pass over the aggregator: every doc is written to the tantivy index and handed to the extractor (`AhoExtractor.add_doc`) in the same loop, so pattern collection is part of the indexing row. The last row is resolving each pattern's schema and topics, building the automaton and writing `automaton.txt`.
+Rebuilding the token-trie automaton alone (`juditha build-automaton`, its own pass over the aggregator):
+
+| | `peps_de` | `peps` | `names` |
+| --- | ---: | ---: | ---: |
+| `juditha build-automaton` | 0.1 s | 23 s | 84 s |
+| Peak RSS | 330 MB | 657 MB | 914 MB |
+| Patterns | 2 532 | 947 141 | 2 749 750 |
+| `automaton/` on disk | 64 KB | 25 MB | 76 MB |
+
+`build()` makes a single pass over the aggregator: every doc is written to the tantivy index and handed to the extractor (`AhoExtractor.add_doc`) in the same loop, so pattern collection is part of the indexing row. The last row is resolving each pattern's schema and topics, building the automaton and saving it.
 
 ### Per-process warmup cost (every process that opens the store)
 
 | Stage | `peps_de` | `peps` | `names` |
 | --- | ---: | ---: | ---: |
 | `import juditha` | 1.1 s | 1.1 s | 1.1 s |
-| Aho-Corasick warmup (first `Store.extract` call) | 5 ms | 4.2 s | 17.6 s |
+| Automaton warmup (first `Store.extract` call) | 2.3 ms | 2.6 ms | 2.8 ms |
 | First `percolate` call (page cache warm) | 214 ms | 834 ms | 1.33 s |
 
-The Aho-Corasick warmup is linear in the pattern count. On a cold page cache (right after the build) it was 6.1 s for `peps` and 24.5 s for `names`.
+The automaton is memory-mapped (`automaton/*.npy`), so the warmup reads only `metas.json` and does not grow with the pattern count; pages are faulted in by the first matches and shared by every process on the host. With the former byte-level automaton, which was built in memory from `automaton.txt` by every process, it was 5 ms, 4.2 s and 17.6 s (24.5 s for `names` on a cold page cache).
 
 ### Per-call cost (each extraction / percolation against an input text)
 
@@ -68,7 +77,8 @@ Input: `vsbericht_2024.txt`, 760 K chars / 90 K whitespace tokens. `percolate` a
 
 | Metric | `peps_de` (2.5 K) | `peps` (927 K) | `names` (2.75 M) |
 | --- | ---: | ---: | ---: |
-| `extract` (per call) | 445 ms | 453 ms | 532 ms |
+| `extract`, first call | 494 ms | 492 ms | 498 ms |
+| `extract`, repeat call | 111 ms | 119 ms | 125 ms |
 | `percolate` block-limit 10 K | 211 ms | 569 ms | 1.23 s |
 | `percolate` block-limit 100 K | (same) | 1.31 s | 4.02 s |
 | Unique names found by `extract` | 6 | 25 | 89 |
@@ -77,25 +87,25 @@ Input: `vsbericht_2024.txt`, 760 K chars / 90 K whitespace tokens. `percolate` a
 | `extract`-only | 0 | 0 | 8 (limit 10 K), 1 (limit 100 K) |
 | `percolate`-only | 0 | 1 | 9 (limit 10 K), 10 (limit 100 K) |
 
-Run-to-run variance on the per-call numbers is roughly ±20 %.
+Run-to-run variance on the per-call numbers is roughly ±20 %. Most of `extract` is tokenization (`FOLD_V1`, about 90 ms on this input once warm), not matching (14 to 24 ms). The first call in a process is slower because the tokenizer's per-form cache starts empty; the repeat call is a second `extract` of the same text, so it is the lower bound for a long-running worker. The former byte-level automaton took 445, 453 and 532 ms per (first) call.
 
 ## Scaling characteristics
 
-### `extract` (Aho-Corasick)
+### `extract` (automaton)
 
-The warmup cost is linear in the corpus: 2.5 K patterns load in 5 ms, 947 K in 4.2 s, 2.75 M in 17.6 s. The patterns file is read and the automaton is built in memory; both scale with the pattern count. Once the automaton is warm, per-call cost is essentially constant in the corpus size (it depends on the input text length, not the pattern count): 445 ms, 453 ms, 532 ms across a 1000× corpus-size range.
+The automaton is a token trie stored as sorted numpy arrays, about 12 bytes per trie node, and loading it is a memory map: under 3 ms at every corpus size, with no per-process copy. Per-call cost is essentially constant in the corpus size (it depends on the input text length, not the pattern count): 111 to 125 ms for a warm call, about 0.5 s for the first call of a process, across a 1000× corpus-size range. Matching walks the trie from every token at once (one `searchsorted` per token depth), so the trie's size only enters through binary-search depth.
 
-This makes Aho-Corasick the right choice for a long-running process that extracts many documents against the same corpus: warmup amortizes, and per-call cost stays flat. It is the wrong choice when each invocation is short-lived (CLI scripts, on-demand serverless workers) because every fresh process pays the full warmup again.
+This makes `extract` the right choice for both long-running workers and short-lived processes: there is no warmup left to amortize, and processes on one host share the automaton through the page cache.
 
 ### `percolate` (tantivy reverse-search)
 
 There is no equivalent warmup. The tantivy index is mmap'd so the first searcher call lands on the OS page cache and pays only for the segments it touches; the in-memory text index for the input is rebuilt every call but is single-threaded and pinned to tantivy's minimum 15 MB heap, so it adds tens of milliseconds at most. The variable cost is the number of candidates surviving the blocking stage: 211 ms for 2.5 K candidates, 0.6 to 1.2 s for ~10 K (clamped by `JUDITHA_PERCOLATE_BLOCK_LIMIT`), 1.3 to 4 s when the cap is lifted to 100 K. Each candidate runs a tantivy phrase query against the input text plus a Python token-subsequence scan for offset recovery; both are linear in the candidate count.
 
-This makes `percolate` the right choice for short-lived workers, for procrastinate-style fanout where many processes share the same on-disk index via the page cache, and for any context where Aho-Corasick's multi-second automaton load is the bottleneck.
+This makes `percolate` the choice when recall on short names and overlapping variants matters more than per-call cost (see the recall comparison below).
 
 ### Where the two converge
 
-At small corpora (a few thousand clusters) the two methods deliver the same answers, with `percolate` slightly faster per call and the automaton having a negligible warmup. At large corpora the automaton is faster per call but costs seconds to load; `percolate` costs nothing to start but more per call. The crossover depends on workload shape (documents per process), not on a single corpus-size threshold.
+At small corpora (a few thousand clusters) the two methods deliver the same answers, with `percolate` about as fast as a first `extract` call. At large corpora `extract` stays flat while `percolate` grows with the candidates surviving blocking (1.2 s at 2.75 M clusters, 4 s with the 100 K cap). Neither has a meaningful startup cost, so the choice is about recall, not workload shape.
 
 ### A note on build cost
 

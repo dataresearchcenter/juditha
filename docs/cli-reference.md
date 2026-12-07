@@ -102,13 +102,15 @@ No options beyond `--help`.
 
 ## build-automaton
 
-Rebuild only the Aho-Corasick extractor (`automaton.txt`) from the aggregator, leaving the tantivy index untouched. Useful after changing a setting that only affects extraction, such as `JUDITHA_MIN_TOKEN_LENGTH`.
+Rebuild only the extraction automaton (`automaton/` in the store), leaving the tantivy index untouched: from the aggregator, or with `-i` from a plain patterns file. Useful after changing a setting that only affects extraction, such as `JUDITHA_MIN_TOKEN_LENGTH`, or to build an automaton from your own name list.
 
 ```text
 juditha build-automaton [OPTIONS]
 ```
 
-No options beyond `--help`.
+| Option | Default | Description |
+| --- | --- | --- |
+| `-i` | the loaded data | Patterns file uri, read via anystore. One name per line, optionally followed by a tab and its schema (default `LegalEntity`) and further tabs and topics: `name[<TAB>schema[<TAB>topic...]]`. Names are normalized like the loaded data, but no length floors apply. A name listed more than once gets the common schema and the union of topics. |
 
 ## lookup
 
@@ -184,7 +186,7 @@ Serves the store at `JUDITHA_URI`. Runs until terminated.
 
 ## serve-automaton
 
-Serve only `extract` over gRPC, from an Aho-Corasick automaton file alone: no tantivy index is opened. `search`, `search_many` and `percolate` answer `UNIMPLEMENTED`. No authentication, no TLS. See [Usage / gRPC api](usage/api.md#serving-only-the-automaton).
+Serve only `extract` over gRPC, from an automaton alone: no tantivy index is opened. `search`, `search_many` and `percolate` answer `UNIMPLEMENTED`. No authentication, no TLS. See [Usage / gRPC api](usage/api.md#serving-only-the-automaton).
 
 ```text
 juditha serve-automaton [OPTIONS]
@@ -192,9 +194,9 @@ juditha serve-automaton [OPTIONS]
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `-i` | `<JUDITHA_URI>/automaton.txt` | Automaton file uri, read via anystore: a local path or a remote uri (`s3://`, `https://`, `putfs://`; needs the `remote` extra, `pip install "juditha[remote]"`). |
+| `-i` | `<JUDITHA_URI>/automaton` | Automaton directory uri, read via anystore: a local path or a remote uri (`s3://`, `https://`, `putfs://`; needs the `remote` extra, `pip install "juditha[remote]"`). |
 | `--host` | `localhost` | Bind host. `JUDITHA_RPC_HOST`. |
 | `--port` | `50051` | Bind port. `JUDITHA_RPC_PORT`. |
 | `--workers` | `10` | Server thread pool size. `JUDITHA_RPC_WORKERS`. |
 
-Fails at startup if the automaton file is missing. Runs until terminated.
+Fails at startup if the automaton is missing. Runs until terminated.

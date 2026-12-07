@@ -172,13 +172,29 @@ def test_cli_build_automaton(fixtures_path, tmp_path, monkeypatch):
     uri = tmp_path / "juditha"
     monkeypatch.setattr(settings, "uri", str(uri))
     io.load_proxies(fixtures_path / "eu_authorities.ftm.json", get_build_store())
-    automaton = uri / "automaton.txt"
+    automaton = uri / "automaton"
     assert not automaton.exists()
 
     res = runner.invoke(cli, ["build-automaton"])
     assert res.exit_code == 0, res.output
-    assert automaton.exists()
+    assert (automaton / "metas.json").exists()
     # the index is not built, only the automaton
     assert get_store().search("European Parliament") is None
     mentions = get_store().extract("The European Parliament met today.")
     assert "European Parliament" in {m.text for m in mentions}
+
+
+def test_cli_build_automaton_patterns(tmp_path, monkeypatch):
+    get_store.cache_clear()
+    get_build_store.cache_clear()
+    monkeypatch.setattr(settings, "uri", str(tmp_path / "juditha"))
+    patterns = tmp_path / "patterns.txt"
+    patterns.write_text("Jane Doe Example\tPerson\tsanction\nAcme Holdings\n")
+
+    res = runner.invoke(cli, ["build-automaton", "-i", str(patterns)])
+    assert res.exit_code == 0, res.output
+    mentions = get_store().extract("Jane Doe Example works for ACME Holdings.")
+    assert [(m.text, m.schema_, m.topics) for m in mentions] == [
+        ("Jane Doe Example", "Person", {"sanction"}),
+        ("ACME Holdings", "LegalEntity", set()),
+    ]

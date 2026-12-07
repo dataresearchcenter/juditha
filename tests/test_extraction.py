@@ -15,8 +15,8 @@ def extractor(tmp_path, eu_authorities):
 
 def test_extractor_build(extractor):
     assert extractor._ac is not None
-    assert len(extractor._patterns) > 0
-    assert len(extractor._pattern_schema) == len(extractor._patterns)
+    assert extractor._codes.size > 0
+    assert extractor._codes.max() < len(extractor._metas)
 
 
 def test_extract_known_name(extractor):
@@ -114,7 +114,9 @@ def test_extractor_save_load(extractor, tmp_path):
 
     loaded = AhoExtractor()
     assert loaded.load(save_path) is True
-    assert len(loaded._patterns) == len(extractor._patterns)
+    assert loaded._codes.tolist() == extractor._codes.tolist()
+    assert loaded._metas == extractor._metas
+    assert AhoExtractor().load(tmp_path / "missing") is False
 
     text = "The European Parliament met today."
     orig_mentions = extractor.extract(text)
@@ -181,3 +183,61 @@ def test_extract_adjacent_names(extractor):
     assert [m.text for m in mentions] == ["European Parliament", "European Council"]
     assert mentions[0].end < mentions[1].start
     assert text[mentions[1].start : mentions[1].end] == "European Council"
+
+
+def test_extractor_shared_name(tmp_path):
+    """Docs sharing a pattern: common schema, topics unioned."""
+    from ftmq.util import make_entity
+
+    aggregator = Aggregator(tmp_path / "shared.db")
+    aggregator.load_entities(
+        [
+            make_entity(
+                {
+                    "id": "p",
+                    "schema": "Person",
+                    "properties": {
+                        "name": ["Jane Doe Example"],
+                        "topics": ["sanction"],
+                    },
+                }
+            ),
+            make_entity(
+                {
+                    "id": "c",
+                    "schema": "Company",
+                    "properties": {
+                        "name": ["Acme Holdings"],
+                        "alias": ["Jane Doe Example"],
+                    },
+                }
+            ),
+        ]
+    )
+    ext = AhoExtractor()
+    ext.build(aggregator)
+    (m,) = ext.extract("Jane Doe Example")
+    assert m.schema_ == "LegalEntity"
+    assert m.topics == {"sanction"}
+
+
+def test_extractor_build_patterns(tmp_path):
+    patterns = tmp_path / "patterns.txt"
+    patterns.write_text(
+        "European Parliament\tPublicBody\n"
+        "EUROPEAN parliament\tPublicBody\tgov.national\n"
+        "Jane Doe\tPerson\n"
+        "Ulm\n"
+        "\n"
+        "!!!\tPerson\n"
+    )
+    ext = AhoExtractor()
+    ext.build_patterns(patterns)
+    assert int((ext._ac.values >= 0).sum()) == 3
+    text = "Jane Doe of the European Parliament visited Ulm."
+    assert [(m.text, m.schema_, m.topics) for m in ext.extract(text)] == [
+        ("Jane Doe", "Person", set()),
+        ("European Parliament", "PublicBody", {"gov.national"}),
+        # no length floors for a patterns file
+        ("Ulm", "LegalEntity", set()),
+    ]
