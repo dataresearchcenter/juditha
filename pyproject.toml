@@ -50,7 +50,7 @@ zensical = "^0.1.4"
 ipdb = "^0.13.13"
 ipython = "^9.19.1"
 grpcio-tools = ">=1.83.0,<2.0.0"
-types-grpcio = "^1.85.0"
+types-grpcio = "^1.86.1"
 types-pyyaml = "^6.0.12.20261122"
 
 [tool.commitizen]
